@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import Article, { IArticle } from '../models/Article';
-
+import redisClient from "../services/redisService.js"
 /**
  * @desc    Create a new article
  * @route   POST /api/articles
@@ -59,7 +59,7 @@ export const getArticles = async (
 ): Promise<void> => {
   try {
     const articles: IArticle[] = await Article.find().sort({ createdAt: -1 });
-    
+
     res.status(200).json({
       success: true,
       count: articles.length,
@@ -88,22 +88,23 @@ export const searchArticles = async (
       throw new Error('Please provide a search keyword using ?q=keyword');
     }
 
-    // ==========================================
-    // Redis Caching Integration Playground
-    // ==========================================
-    // TODO: Check Redis cache here
-    // e.g. const cachedData = await redisClient.get(`search:q:${keyword}`);
-    
-    // TODO: If cache hit, return cached results
-    // e.g. 
-    // if (cachedData) {
-    //   const parsedResults = JSON.parse(cachedData);
-    //   return res.status(200).json({
-    //     source: 'cache',
-    //     count: parsedResults.length,
-    //     results: parsedResults
-    //   });
-    // }
+    const cacheKey = `search:q:${keyword}`;
+
+
+
+    const cachedData = await redisClient.get(cacheKey);
+
+    if (cachedData) {
+      console.log(`⚡ Redis Cache Hit! Serving from cache for keyword: "${keyword}"`);
+      const parsedResults = JSON.parse(cachedData);
+
+      res.status(200).json({
+        source: 'cache',
+        count: parsedResults.length,
+        results: parsedResults
+      });
+      return; // Stop execution here so we don't query MongoDB
+    }
 
     console.log(`🔍 DB Cache Miss! Searching MongoDB for keyword: "${keyword}"`);
 
@@ -117,10 +118,16 @@ export const searchArticles = async (
       ]
     }).sort({ createdAt: -1 });
 
-    // TODO: If cache miss, query MongoDB (done above) and store result in Redis
-    // e.g. await redisClient.setEx(`search:q:${keyword}`, 60, JSON.stringify(results));
 
-    // Currently returns "source": "database". Later you will return "cache" on cache hits.
+    try {
+
+      await redisClient.setEx(cacheKey, 60, JSON.stringify(results));
+      console.log("✅ Cache Populated: " + cacheKey);
+    }
+    catch (error) {
+      console.log("Error storing in redis cache", error);
+    }
+
     res.status(200).json({
       source: 'database',
       count: results.length,

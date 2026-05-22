@@ -7,7 +7,7 @@ if (!process.env.REDIS_PASS) {
 
 
 
-const client = createClient({
+ const client = createClient({
   username: 'default',
   password: process.env.REDIS_PASS,
   socket: {
@@ -22,9 +22,15 @@ export async function initRedis() {
   client.on('error', err => console.log('Redis Client Error', err));
 
   try {
+    if (!client.isOpen) {
     await client.connect();
-    console.log("Redis connected")
+    console.log("Redis Connected");
   }
+  else{
+    console.log("Redis Already connected")
+  }
+  }
+    
 
   catch (error: any) {
     console.log("Redis failed to connect", error.message);
@@ -33,6 +39,8 @@ export async function initRedis() {
 
 }
 
+
+export default client;
 
 
 
